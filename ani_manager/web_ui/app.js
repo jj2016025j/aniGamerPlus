@@ -16,7 +16,7 @@ const VIEW_TITLES = {
   dashboard: "總覽與下載",
   watchlist: "追番清單",
   files: "影片與傳送",
-  auth: "Cookie 與推播",
+  auth: "帳號與推播",
   settings: "系統設定",
 };
 
@@ -254,6 +254,20 @@ async function handleBiometricUnlock() {
   }
 }
 
+/* 依連線情境（主機本機視窗 / 手機遠端）切換可見的按鈕與說明 */
+function applyContext(isLocal) {
+  document.body.classList.toggle("ctx-local", Boolean(isLocal));
+  document.body.classList.toggle("ctx-remote", !isLocal);
+}
+
+const NOTIFY_TOGGLE_IDS = ["ntfyEnabled", "discordEnabled", "tgEnabled", "lineEnabled"];
+function updateNotifyTestBtn() {
+  const anyOn = NOTIFY_TOGGLE_IDS.some((id) => document.getElementById(id).checked);
+  const btn = document.getElementById("btnTestNotify");
+  btn.disabled = !anyOn;
+  btn.title = anyOn ? "" : "請先勾選至少一個推播管道";
+}
+
 /* View Navigation */
 function switchView(viewName) {
   state.activeView = viewName;
@@ -281,6 +295,7 @@ function renderState(d) {
 
   const quitBtn = document.getElementById("btnQuitApp");
   if (quitBtn) quitBtn.classList.toggle("hidden", !d.auth.is_local);
+  applyContext(d.auth.is_local);
 
   // Stats
   document.getElementById("statEnv").textContent = d.env.os_name;
@@ -294,7 +309,7 @@ function renderState(d) {
 
   document.getElementById("statAuth").textContent = d.config.remote_auth_enabled ? "已上鎖 (PIN)" : "未上鎖";
   document.getElementById("statAuthSub").textContent = d.config.remote_auth_enabled
-    ? `PIN: ${d.config.remote_pin} ｜ 生物辨識 ${d.auth.webauthn_count} 台`
+    ? `PIN 已設定 ｜ 生物辨識 ${d.auth.webauthn_count} 台`
     : "區網 / Tailscale 直連";
 
   // Dual LAN + Tailscale Network Card
@@ -322,6 +337,17 @@ function renderState(d) {
   } else {
     banner.classList.add("hidden");
   }
+  const busy = Boolean(d.task.running);
+  ["btnQuickCheck", "btnQuickDownload"].forEach((id) => {
+    const b = document.getElementById(id);
+    b.disabled = busy;
+    b.title = busy ? "已有任務執行中，請等它完成或先按「安全中斷」" : "";
+  });
+
+  // 推播按鈕：沒有啟用任何管道時停用
+  const pushBtn = document.getElementById("btnPushDigestDash");
+  pushBtn.disabled = !d.config.notify_any_enabled;
+  pushBtn.title = d.config.notify_any_enabled ? "" : "尚未啟用推播管道，請到「帳號與推播」設定";
 
   // Dashboard Mini Watchlist
   const dashWl = document.getElementById("dashWatchlist");
@@ -391,6 +417,17 @@ function renderWatchlist(d) {
       const ratio = `${w.online_episodes ?? "?"}/${w.total_episodes ?? "?"}`;
       const statusBadge = w.enabled ? `<span class="badge badge-ok">追蹤</span>` : `<span class="badge badge-muted">略過</span>`;
       const scanHint = w.scan && w.scan.missing_count > 0 ? `<span class="badge badge-warn">待下載 ${w.scan.missing_count} 集</span>` : "";
+      const busy = Boolean(d.task && d.task.running);
+      const upToDate = Boolean(w.scan && !w.scan.error && w.scan.missing_count === 0);
+      let dlBtn = "";
+      if (w.enabled) {
+        if (upToDate) {
+          dlBtn = `<button class="btn btn-primary btn-sm" disabled title="上次檢查已無缺集">已是最新</button>`;
+        } else {
+          const label = w.scan && w.scan.missing_count > 0 ? `下載 ${w.scan.missing_count} 集` : "檢查並下載";
+          dlBtn = `<button class="btn btn-primary btn-sm" data-act="dl" data-idx="${idx}"${busy ? ' disabled title="已有任務執行中"' : ""}>${label}</button>`;
+        }
+      }
       return `
       <div class="anime-card ${w.enabled ? "" : "paused"}">
         <div class="anime-top">
@@ -405,7 +442,7 @@ function renderWatchlist(d) {
           <span>${escapeHtml(w.schedule_note || "無排程")}</span>
         </div>
         <div class="anime-actions">
-          <button class="btn btn-primary btn-sm" data-act="dl" data-idx="${idx}">下載新集</button>
+          ${dlBtn}
           <button class="btn btn-secondary btn-sm" data-act="toggle" data-idx="${idx}">${w.enabled ? "設為略過" : "開啟追蹤"}</button>
           <button class="btn btn-ghost btn-sm" data-act="edit" data-idx="${idx}">編輯</button>
           <button class="btn btn-danger btn-sm" data-act="del" data-idx="${idx}">刪除</button>
@@ -455,7 +492,13 @@ function syncFormValues(d) {
   updateBgModeFields(c.background_mode);
 
   document.getElementById("setRemoteAuthEnabled").checked = c.remote_auth_enabled;
-  document.getElementById("setRemotePin").value = c.remote_pin || "";
+  const pinInput = document.getElementById("setRemotePin");
+  pinInput.value = c.remote_pin || "";
+  if (!d.auth.is_local) {
+    pinInput.type = "password";
+    pinInput.placeholder = c.remote_pin_set ? "已設定（留空不變更，輸入新碼則變更）" : "輸入自訂 PIN 碼";
+  }
+  updateNotifyTestBtn();
 }
 
 function updateBgModeFields(mode) {
@@ -627,7 +670,9 @@ async function loadFiles() {
           <div class="muted small">${escapeHtml(f.series)} ｜ ${escapeHtml(f.resolution)} ｜ ${mb} ｜ ${escapeHtml(f.modified_at)}</div>
         </div>
         <div class="btn-group">
-          <a href="${dlHref}" download="${escapeHtml(f.name)}" class="btn btn-primary btn-sm" style="text-decoration:none;">下載到此裝置</a>
+          <button class="btn btn-primary btn-sm local-only" data-file-act="play" data-file-idx="${idx}">播放</button>
+          <button class="btn btn-secondary btn-sm local-only" data-file-act="reveal" data-file-idx="${idx}">在資料夾中顯示</button>
+          <a href="${dlHref}" download="${escapeHtml(f.name)}" class="btn btn-primary btn-sm remote-only" style="text-decoration:none;">下載到這台裝置</a>
           <button class="btn btn-ghost btn-sm" data-file-act="repair" data-file-idx="${idx}">修音軌</button>
           <button class="btn btn-danger btn-sm" data-file-act="del" data-file-idx="${idx}">刪除</button>
         </div>
@@ -694,7 +739,10 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!btn) return;
     const f = state.filesList[Number(btn.dataset.fileIdx)];
     if (!f) return;
-    if (btn.dataset.fileAct === "repair") {
+    if (btn.dataset.fileAct === "play" || btn.dataset.fileAct === "reveal") {
+      const { data } = await api("/api/files/open", "POST", { rel_path: f.rel_path, reveal: btn.dataset.fileAct === "reveal" });
+      if (!data.ok) showToast(data.error || "無法開啟檔案");
+    } else if (btn.dataset.fileAct === "repair") {
       showToast("正在修復音軌...");
       const { data } = await api("/api/files/repair-audio", "POST", { rel_path: f.rel_path });
       showToast(data.ok ? "音軌修復完成" : data.message || "修復失敗");
@@ -823,7 +871,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const { data } = await api("/api/cookie/check", "POST", {});
     showToast(data.ok ? data.detail : data.error);
   });
-  document.getElementById("btnSaveNotify").addEventListener("click", async () => {
+  async function saveNotifySettings() {
     await api("/api/settings/update", "POST", {
       notifications: {
         ntfy: { enabled: document.getElementById("ntfyEnabled").checked, endpoint: document.getElementById("ntfyEndpoint").value.trim() },
@@ -832,14 +880,19 @@ document.addEventListener("DOMContentLoaded", () => {
         line: { enabled: document.getElementById("lineEnabled").checked, channel_access_token: document.getElementById("lineToken").value.trim(), user_id: document.getElementById("lineUserId").value.trim() },
       },
     });
+  }
+  document.getElementById("btnSaveNotify").addEventListener("click", async () => {
+    await saveNotifySettings();
     showToast("推播設定已儲存");
     await refreshState();
   });
   document.getElementById("btnTestNotify").addEventListener("click", async () => {
+    await saveNotifySettings();
     const { data } = await api("/api/notify/test", "POST", {});
-    showToast(data.ok ? "已發送推播簡報" : data.error);
+    showToast(data.ok ? "已儲存並送出測試推播" : data.error || "推播失敗");
     await refreshState();
   });
+  NOTIFY_TOGGLE_IDS.forEach((id) => document.getElementById(id).addEventListener("change", updateNotifyTestBtn));
 
   // Settings, Background Mode & Core Updater
   document.getElementById("setBgMode").addEventListener("change", (e) => updateBgModeFields(e.target.value));

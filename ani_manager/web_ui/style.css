@@ -258,3 +258,8 @@ input:focus, textarea:focus, .select:focus { border-color: var(--primary); }
 .qr-tabs .btn.active-tab { background: var(--primary); color: #fff; border-color: var(--primary); }
 .btn-xs { padding: 3px 8px; font-size: 0.74rem; border-radius: 6px; }
 .url-row-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; gap: 8px; }
+
+/* 依連線情境切換：主機本機視窗 vs 手機／遠端瀏覽器（情境確定前兩者都先隱藏） */
+body:not(.ctx-local) .local-only,
+body:not(.ctx-remote) .remote-only { display: none !important; }
+.btn:disabled, .btn[disabled] { opacity: .45; cursor: not-allowed; }

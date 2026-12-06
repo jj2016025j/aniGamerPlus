@@ -388,6 +388,11 @@ class AniManagerBackend:
 
             safe_cfg = asdict(self.config)
             safe_cfg.pop("remote_auth_secret", None)
+            safe_cfg["remote_pin_set"] = bool(self.config.remote_pin)
+            if not is_local:
+                # 遠端裝置不回傳 PIN 明碼；留空送出即代表不變更
+                safe_cfg["remote_pin"] = ""
+            safe_cfg["notify_any_enabled"] = bool(self.notifier.enabled)
 
             return {
                 "version": "2.0.1",
@@ -752,6 +757,35 @@ class AniManagerBackend:
         return items
 
 
+def resolve_bangumi_file(bangumi_dir: Path, rel: str) -> Path | None:
+    """把相對路徑解析成下載資料夾內的實體檔；越界或不存在回傳 None。"""
+    if not rel:
+        return None
+    root = bangumi_dir.resolve()
+    target = (bangumi_dir / rel).resolve()
+    try:
+        target.relative_to(root)
+    except ValueError:
+        return None
+    return target if target.is_file() else None
+
+
+def open_local_file(target: Path, reveal: bool = False) -> None:
+    """在主機上用預設播放器開啟影片，或在檔案總管／Finder 中選取該檔。"""
+    import platform
+
+    system = platform.system()
+    if system == "Windows":
+        if reveal:
+            subprocess.Popen(["explorer", "/select,", str(target)])
+        else:
+            os.startfile(str(target))  # type: ignore[attr-defined]
+    elif system == "Darwin":
+        subprocess.Popen(["open", "-R", str(target)] if reveal else ["open", str(target)])
+    else:
+        subprocess.Popen(["xdg-open", str(target.parent if reveal else target)])
+
+
 class _QuietHTTPServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
@@ -1035,6 +1069,18 @@ class AniManagerWebServer:
                         transfer_token=str(body.get("transfer_token", "")),
                     )
                     return self._send_json({"ok": ok, "message": msg}, status=200 if ok else 409)
+
+                if path == "/api/files/open":
+                    if not self._is_local():
+                        return self._send_json({"ok": False, "error": "僅能在主機本機視窗開啟檔案"}, status=403)
+                    target = resolve_bangumi_file(backend.env.bangumi_dir, str(body.get("rel_path", "")))
+                    if target is None:
+                        return self._send_json({"ok": False, "error": "找不到影片檔"}, status=404)
+                    try:
+                        open_local_file(target, reveal=bool(body.get("reveal", False)))
+                    except Exception as exc:
+                        return self._send_json({"ok": False, "error": f"無法開啟：{exc}"}, status=500)
+                    return self._send_json({"ok": True})
 
                 if path == "/api/task/cancel":
                     ok, msg = backend.cancel_active_task()
