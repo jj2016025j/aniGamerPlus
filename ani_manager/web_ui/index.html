@@ -55,7 +55,7 @@
           <span class="nav-icon">⇩</span><span>影片與傳送</span>
         </button>
         <button class="nav-item" data-view="auth">
-          <span class="nav-icon">✦</span><span>Cookie 與推播</span>
+          <span class="nav-icon">✦</span><span>帳號與推播</span>
         </button>
         <button class="nav-item" data-view="settings">
           <span class="nav-icon">⚙</span><span>系統設定</span>
@@ -124,13 +124,14 @@
           <div class="card">
             <div class="card-header">
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                <h3>手機 / 跨裝置連線</h3>
+                <h3 class="local-only">手機 / 跨裝置連線</h3>
+                <h3 class="remote-only">連線網址（可分享給其他裝置）</h3>
                 <span id="tailscaleBadge" class="badge badge-muted">Tailscale 偵測中</span>
               </div>
               <button id="btnRefreshNetwork" class="btn btn-ghost btn-sm">刷新網路</button>
             </div>
             <div class="qr-box">
-              <div class="qr-col">
+              <div class="qr-col local-only">
                 <div id="qrCodeContainer" class="qr-svg"></div>
                 <div class="qr-tabs">
                   <button id="btnQrTailscale" class="btn btn-ghost btn-xs">Tailscale</button>
@@ -152,7 +153,7 @@
                   </div>
                   <div id="lanUrlText" class="mono url-pill">-</div>
                 </div>
-                <p id="netCheckedText" class="muted small" style="margin-top:8px;">掃描左側標準 QR Code 即可直接用手機開啟。</p>
+                <p id="netCheckedText" class="muted small" style="margin-top:8px;">掃描左側 QR Code 即可直接用手機開啟。</p>
               </div>
             </div>
           </div>
@@ -161,7 +162,7 @@
           <div class="card">
             <div class="card-header">
               <h3>追蹤中作品快報</h3>
-              <button id="btnPushDigestDash" class="btn btn-secondary btn-sm">推播簡報</button>
+              <button id="btnPushDigestDash" class="btn btn-secondary btn-sm">推播簡報到手機</button>
             </div>
             <div id="dashWatchlist" class="mini-list"></div>
           </div>
@@ -196,23 +197,25 @@
       <section id="view-files" class="view">
         <div class="card">
           <div class="card-header">
-            <h3>遠端裝置自動傳送設定</h3>
+            <h3>手機 / 遠端裝置自動傳送設定</h3>
           </div>
+          <p class="muted small local-only" style="margin-bottom:8px;">以下設定只影響用手機或其他電腦遠端連進來時的行為，主機本機不受影響。</p>
           <div class="form-row">
             <label class="checkbox-row">
               <input type="checkbox" id="chkAutoTransfer" />
-              <span>從手機／遠端瀏覽器發起下載後，完成時自動把影片下載到此裝置</span>
+              <span>從手機／遠端瀏覽器按下載後，完成時自動把影片傳回發起下載的那台裝置</span>
             </label>
             <label class="checkbox-row">
               <input type="checkbox" id="chkDeleteAfterTransfer" />
-              <span>傳送至手機後自動刪除主機端副本（節省電腦硬碟空間）</span>
+              <span>自動傳送完成後刪除主機端副本（只對上面的自動傳送有效；手動下載不會刪）</span>
             </label>
             <button id="btnSaveTransferPrefs" class="btn btn-secondary btn-sm">儲存傳送設定</button>
           </div>
         </div>
 
         <div class="toolbar">
-          <h3>本機已下載影片（點擊可直接傳送到目前裝置）</h3>
+          <h3 class="local-only">主機已下載影片</h3>
+          <h3 class="remote-only">主機已下載影片（可下載到這台裝置）</h3>
           <div class="toolbar-left">
             <button id="btnRepairAllAudio" class="btn btn-secondary btn-sm">修復 QuickTime 無聲</button>
             <button id="btnRefreshFiles" class="btn btn-ghost btn-sm">重新整理</button>
@@ -230,12 +233,13 @@
               <button id="btnCheckCookieOnline" class="btn btn-ghost btn-sm">線上驗證</button>
             </div>
             <p id="cookieDetailText" class="muted"></p>
-            <div class="btn-group">
-              <button id="btnCookieClipboard" class="btn btn-primary">從主機剪貼簿寫入</button>
-              <button id="btnCookiePlaywright" class="btn btn-secondary">彈出瀏覽器登入抓取</button>
+            <div class="btn-group local-only">
+              <button id="btnCookieClipboard" class="btn btn-primary">從剪貼簿寫入</button>
+              <button id="btnCookiePlaywright" class="btn btn-secondary">開啟瀏覽器登入抓取</button>
             </div>
-            <div class="divider"></div>
-            <label class="field-label">或直接貼上 Cookie 字串寫入（支援手機遠端貼上）</label>
+            <div class="divider local-only"></div>
+            <label class="field-label local-only">或直接貼上 Cookie 字串寫入</label>
+            <label class="field-label remote-only">貼上 Cookie 字串寫入（「剪貼簿寫入」與「瀏覽器登入」需在主機電腦上操作）</label>
             <textarea id="cookieManualInput" rows="3" placeholder="貼上完整 Cookie 字串..."></textarea>
             <button id="btnCookieManualSave" class="btn btn-secondary btn-sm" style="margin-top:8px;">寫入 Cookie</button>
           </div>
@@ -243,7 +247,7 @@
           <div class="card">
             <div class="card-header">
               <h3>四管道手機推播設定</h3>
-              <button id="btnTestNotify" class="btn btn-primary btn-sm">立即推播簡報</button>
+              <button id="btnTestNotify" class="btn btn-secondary btn-sm">儲存並測試推播</button>
             </div>
             <div class="notify-grid">
               <div class="notify-item">
@@ -351,16 +355,16 @@
                   <span>啟用外部瀏覽器 PIN 碼驗證（本機視窗免輸，外部連入首次需驗證）</span>
                 </label>
                 <div class="field">
-                  <label class="field-label">存取 PIN 碼（留空則自動產生 4 碼；修改後已記住設備需重驗證）</label>
-                  <input type="text" id="setRemotePin" placeholder="輸入自訂 PIN 碼" />
+                  <label class="field-label">存取 PIN 碼（留空則不變更；尚未設定時自動產生 4 碼；修改後已記住設備需重驗證）</label>
+                  <input type="text" id="setRemotePin" placeholder="輸入自訂 PIN 碼" autocomplete="off" />
                 </div>
                 <div class="btn-group">
                   <button id="btnSaveRemoteAuth" class="btn btn-primary btn-sm">套用安全設定</button>
                   <button id="btnRevokeDevices" class="btn btn-secondary btn-sm">登出所有已記住設備</button>
                   <button id="btnPreviewLock" class="btn btn-ghost btn-sm">預覽鎖定畫面</button>
                 </div>
-                <div class="divider"></div>
-                <div class="bio-row">
+                <div class="divider remote-only"></div>
+                <div class="bio-row remote-only">
                   <div>
                     <strong>指紋 / Face ID / Windows Hello 快速解鎖</strong>
                     <div id="bioStatusText" class="muted small">需透過 HTTPS（如 Tailscale）或本機環境啟用</div>
@@ -396,7 +400,7 @@
       <button class="m-nav-item active" data-view="dashboard">總覽</button>
       <button class="m-nav-item" data-view="watchlist">追番</button>
       <button class="m-nav-item" data-view="files">影片</button>
-      <button class="m-nav-item" data-view="auth">推播</button>
+      <button class="m-nav-item" data-view="auth">帳號推播</button>
       <button class="m-nav-item" data-view="settings">設定</button>
     </nav>
   </div>
